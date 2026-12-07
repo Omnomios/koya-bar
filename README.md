@@ -71,6 +71,7 @@ like how something looks or behaves, change it.
 | --- | --- |
 | **Bar** | Workspaces, clock, OS update count, Caffeine sleep inhibition, network, battery and power modes, volume and notifications, with a bar and wallpaper on every monitor |
 | **Application picker** | Search across desktop entries that ignores case and accents, driven entirely from the keyboard |
+| **Image Viewer** | Open local JPEG, PNG and WebP images and step through their folder |
 | **Settings** | Theme editor with live preview, wallpapers, clock format and update check interval |
 | **Displays** | Drag monitors into position; set resolution, refresh rate, scale, rotation, mirroring, VRR, colour and HDR |
 | **OS updates** | Official repository and AUR updates, package versions, administrator approval and installation output |
@@ -109,6 +110,7 @@ Each app also runs on its own. Bind `launcher.sh` to a shortcut in place of
 ./account.sh      # Profile, password and sign-in options
 ./wifi.sh         # Wireless networks
 ./updates.sh      # OS updates (requires the running shell)
+./image-viewer.sh # Image Viewer (accepts a local path or file URI)
 ./lock.sh         # Lock the session
 ```
 
@@ -133,7 +135,7 @@ The picker's overlay covers the whole output and is mostly clear, so
 `ignore_alpha = 0.6` limits the blur to the block and the sheet (alpha 0.78).
 Without the rule, the sheet is plainly translucent.
 
-To add Account, Koya Settings, Koya Wi-Fi and OS Updates to other launchers and desktop
+To add the Koya apps to other launchers and desktop
 menus, run `./install-desktop-entries.sh`. It writes to
 `${XDG_DATA_HOME:-~/.local/share}/applications`, or to the directory given as
 its first argument. Entries point at this checkout, so rerun it after moving the
@@ -149,7 +151,7 @@ with `koya-`. Float the desktop portal's file chooser so it opens as a dialog.
 - A working Hyprland session and Vulkan driver.
 - Meson, Ninja, a C++17 compiler, pkg-config and the `gio-unix-2.0` and
   `polkit-agent-1` development libraries to build this project's native modules.
-- GdkPixbuf and its image loaders; librsvg for SVG icons.
+- GdkPixbuf development files and image loaders; librsvg for SVG icons.
 
 Install only the services for the features you use:
 
@@ -231,6 +233,36 @@ Preferences are saved atomically to
 `${XDG_CONFIG_HOME:-~/.config}/koya-bar/settings.json`. Settings and Account
 release their input and hide while a file chooser or an authorisation prompt
 is open.
+
+## Image Viewer
+
+Open an image from the file manager, or choose **Open…** in the viewer. Use
+**←** and **→** to step through images in the same folder in filename order.
+Scroll to zoom toward the pointer, pinch on a touchscreen to zoom, and drag to
+pan. Press **0** to fit the image, **1** for actual pixels, and **Ctrl+O** to
+open another file. Press **F11** or click **Fullscreen** to use the whole
+display. Move the pointer to the top edge or tap there on a touchscreen to show
+the controls. **Esc** leaves fullscreen or closes the window. The viewer
+supports JPEG, PNG and WebP images up to 8192 pixels per side.
+
+After installing the desktop entries, set Koya Image Viewer as your default
+for the supported types:
+
+```bash
+xdg-mime default koya-image-viewer.desktop image/jpeg image/png image/webp
+```
+
+Add this rule to `~/.config/hypr/hyprland.lua` to open the viewer centered and
+floating over your current workspace:
+
+```lua
+hl.window_rule({
+  name = "float-koya-image-viewer",
+  match = { class = "^koya-image-viewer$" },
+  float = true,
+  center = true,
+})
+```
 
 ## Displays
 

@@ -4,7 +4,7 @@ gio = dependency('gio-unix-2.0')
 subdir('native/modules')
 desktop_config = configuration_data()
 desktop_config.set('SHELL_ROOT', meson.project_source_root())
-foreach app : ['settings', 'wifi', 'account', 'updates', 'displays']
+foreach app : ['settings', 'wifi', 'account', 'updates', 'displays', 'image-viewer']
   configure_file(input: 'applications/koya-' + app + '.desktop.in',
     output: 'koya-' + app + '.desktop', configuration: desktop_config)
 endforeach

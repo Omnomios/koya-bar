@@ -57,7 +57,7 @@ async function build() {
     keyboardInteractivity: 'exclusive', acceptPointerEvents: true, transparent: true });
   const kit = createKit(win), play = kit.play;
   let ready = false, launching = false, closing = false, browsing = false, sheetOpen = false, sheetHeight = 0, tabWidth = TAB_MAX;
-  let preedit = '', message = '', board, boardShape, rows = [], queue = Promise.resolve(), revision = 0, shownSelected = -1, wasEmpty = false;
+  let preedit = '', message = '', board, boardShape, rows = [], queue = Promise.resolve(), revision = 0, shownSelected = -1, wasEmpty = false, risen = false;
   const inside = point => popupContains(point, blockPlace, { x: width, y: blockHeight }) || popupContains(point, tabPlace, { x: tabWidth, y: TAB_HEIGHT })
     || (sheetOpen && popupContains(point, sheetPlace, { x: width, y: sheetHeight }));
   const backdrop = await UI.createElement(win, { layout: { type: 'none' }, item: { size: AUTO }, onHover: surfaceCursor(win),
@@ -151,6 +151,7 @@ async function build() {
     if (open && !sheetOpen) play(sheet.id, [{ time: 0, opacity: 0, position: { x: 0, y: -MOTION.drop } },
       { time: MOTION.base, opacity: 1, position: { x: 0, y: 0 }, ease: MOTION.enter }]);
     if (!open && sheetOpen) play(sheet.id, [{ time: MOTION.base, opacity: 0, position: { x: 0, y: -MOTION.drop / 2 }, ease: MOTION.exit }]);
+    if (!open) risen = false;
     sheetOpen = open;
     resizeSheet(open ? chrome + visibleRows * RESULT_ROW_HEIGHT : 0);
   };
@@ -232,7 +233,11 @@ async function build() {
         }));
         if (ready && !model.results.length) await label(win, board, 'No matching applications', TYPE.body, inner, RESULT_ROW_HEIGHT, TEXT.secondary);
         boardShape = shape;
-        // Rows rise in quickly, top first; only those in view are animated.
+      }
+      // Rows rise in quickly, top first, only as the sheet first shows them;
+      // later changes to the list swap in place. Only rows in view animate.
+      if (!risen && rows.length && wanted()) {
+        risen = true;
         rows.slice(0, capacity).forEach((item, index) => play(item.target, presets.rise(index, 0)));
       }
       await Promise.all(rows.flatMap((item, index) => {

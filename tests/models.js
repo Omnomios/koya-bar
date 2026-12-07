@@ -16,6 +16,7 @@ import { test as fingerprintPamTest } from './fingerprint-pam.js';
 import { test as frameworkTest } from './framework.js';
 import { test as chargeControlTest } from './charge-control.js';
 import { test as hardwareTest } from './hardware.js';
+import { test as imageViewerTest, testTextureCache } from './image-viewer.js';
 export default function main() {
   setTimeout(async () => {
     try {
@@ -35,6 +36,8 @@ export default function main() {
       await chargeControlTest();
       await frameworkTest();
       hardwareTest();
+      imageViewerTest();
+      await testTextureCache();
       Log.info('KOYA_MODEL_TEST_PASS');
     } catch (error) { Log.error('KOYA_MODEL_TEST_FAIL: ' + error.stack); }
     finally { Engine.quit(); }

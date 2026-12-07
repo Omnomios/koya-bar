@@ -7,7 +7,7 @@ let serial = 0;
 // Ask the desktop's file chooser (xdg-desktop-portal) for one image. Resolves
 // with a file:// URI, or null when the person cancels. The portal answers
 // with a Response signal on the request object returned by OpenFile.
-export async function chooseImage(title = 'Choose an image') {
+export async function chooseImage(title = 'Choose an image', types = ['image/png', 'image/jpeg', 'image/webp', 'image/*']) {
   try { await Bus.connect(); } catch (_) {}
   let handle, settle;
   const early = [];
@@ -24,7 +24,7 @@ export async function chooseImage(title = 'Choose an image') {
       handle_token: { _t: 's', _v: 'koya' + Date.now().toString(36) + (++serial) },
       modal: { _t: 'b', _v: true },
       multiple: { _t: 'b', _v: false },
-      filters: { _t: 'a(sa(us))', _v: [['Images', [[1, 'image/png'], [1, 'image/jpeg'], [1, 'image/webp'], [1, 'image/*']]]] }
+      filters: { _t: 'a(sa(us))', _v: [['Images', types.map(type => [1, type])]] }
     });
     if (Array.isArray(handle)) handle = handle[0];
     const missed = early.find(event => event.path === handle);

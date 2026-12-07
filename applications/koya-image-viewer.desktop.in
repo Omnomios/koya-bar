@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Koya Image Viewer
+GenericName=Image Viewer
+Comment=Open and browse images
+Exec="@SHELL_ROOT@/image-viewer.sh" %u
+Icon=image-x-generic
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/webp;
+StartupWMClass=koya-image-viewer
