@@ -16,20 +16,21 @@ struct Avatars {
             || !S_ISREG(status.st_mode) || status.st_size > 64 * 1024 * 1024) {
             error = "Choose an image file smaller than 64 MB"; return {};
         }
-        auto &pb = Wallpapers::pixbuf();
-        auto crop = reinterpret_cast<void *(*)(void *, int, int, int, int)>(dlsym(pb.library, "gdk_pixbuf_new_subpixbuf"));
-        auto scale = reinterpret_cast<void *(*)(void *, int, int, int)>(dlsym(pb.library, "gdk_pixbuf_scale_simple"));
-        if (!pb.ready() || !crop || !scale || !Wallpapers::image(path)) { error = "Not a supported image"; return {}; }
+        using Image = PixbufApi::Image;
+        const auto &pb = PixbufApi::get();
+        auto crop = pb.symbol<Image *(*)(Image *, int, int, int, int)>("gdk_pixbuf_new_subpixbuf");
+        auto scale = pb.symbol<Image *(*)(const Image *, int, int, int)>("gdk_pixbuf_scale_simple");
+        if (!pb.canRenderFile() || !crop || !scale || !Wallpapers::image(path)) { error = "Not a supported image"; return {}; }
         GError *failure = nullptr;
-        void *loaded = pb.load(path.c_str(), 1024, 1024, true, &failure);
+        auto *loaded = pb.load(path.c_str(), 1024, 1024, true, &failure);
         g_clear_error(&failure);
         if (!loaded) { error = "Cannot read this image"; return {}; }
-        void *portrait = pb.orient ? pb.orient(loaded) : loaded;
+        auto *portrait = pb.orient ? pb.orient(loaded) : loaded;
         if (portrait != loaded) g_object_unref(loaded);
         if (!portrait) { error = "Cannot read this image"; return {}; }
         int w = pb.width(portrait), h = pb.height(portrait), edge = std::min(w, h);
-        void *square = crop(portrait, (w - edge) / 2, (h - edge) / 2, edge, edge);
-        void *avatar = square ? scale(square, 256, 256, 2 /* bilinear */) : nullptr;
+        auto *square = crop(portrait, (w - edge) / 2, (h - edge) / 2, edge, edge);
+        auto *avatar = square ? scale(square, 256, 256, 2 /* bilinear */) : nullptr;
         if (square) g_object_unref(square);
         g_object_unref(portrait);
         if (!avatar) { error = "Cannot prepare this image"; return {}; }

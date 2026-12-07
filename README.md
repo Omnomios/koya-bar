@@ -151,7 +151,7 @@ with `koya-`. Float the desktop portal's file chooser so it opens as a dialog.
 - A working Hyprland session and Vulkan driver.
 - Meson, Ninja, a C++17 compiler, pkg-config and the `gio-unix-2.0` and
   `polkit-agent-1` development libraries to build this project's native modules.
-- GdkPixbuf development files and image loaders; librsvg for SVG icons.
+- GdkPixbuf and its image loaders; librsvg for SVG icons.
 
 Install only the services for the features you use:
 

@@ -1,7 +1,7 @@
 #pragma once
+#include "pixbuf.hpp"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
-#include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -17,26 +17,6 @@ struct Wallpapers {
     const std::string cache = std::string(g_get_user_cache_dir()) + "/koya/wallpapers";
     static constexpr int FULL = 3840, THUMB = 512;
 
-    struct Pixbuf {
-        void *library = dlopen("libgdk_pixbuf-2.0.so.0", RTLD_LAZY | RTLD_LOCAL);
-        void *(*info)(const char *, int *, int *) = nullptr;
-        void *(*load)(const char *, int, int, gboolean, GError **) = nullptr;
-        void *(*orient)(void *) = nullptr;
-        int (*width)(void *) = nullptr, (*height)(void *) = nullptr;
-        gboolean (*save)(void *, const char *, const char *, char **, char **, GError **) = nullptr;
-        Pixbuf() {
-            if (!library) return;
-            info = reinterpret_cast<decltype(info)>(dlsym(library, "gdk_pixbuf_get_file_info"));
-            load = reinterpret_cast<decltype(load)>(dlsym(library, "gdk_pixbuf_new_from_file_at_scale"));
-            orient = reinterpret_cast<decltype(orient)>(dlsym(library, "gdk_pixbuf_apply_embedded_orientation"));
-            width = reinterpret_cast<decltype(width)>(dlsym(library, "gdk_pixbuf_get_width"));
-            height = reinterpret_cast<decltype(height)>(dlsym(library, "gdk_pixbuf_get_height"));
-            save = reinterpret_cast<decltype(save)>(dlsym(library, "gdk_pixbuf_savev"));
-        }
-        bool ready() const { return info && load && width && height && save; }
-    };
-    static Pixbuf &pixbuf() { static Pixbuf instance; return instance; }
-
     static bool exists(const std::string &path) { struct stat status{}; return !stat(path.c_str(), &status); }
     static std::string quote(const std::string &text) {
         std::string result = "\"";
@@ -49,19 +29,19 @@ struct Wallpapers {
     }
     // A loadable image that GdkPixbuf recognises, by content rather than name.
     static bool image(const std::string &path) {
-        auto &pb = pixbuf(); int w = 0, h = 0;
-        return pb.ready() && pb.info(path.c_str(), &w, &h) && w > 0 && h > 0;
+        const auto &pb = PixbufApi::get(); int w = 0, h = 0;
+        return pb.canRenderFile() && pb.info(path.c_str(), &w, &h) && w > 0 && h > 0;
     }
     // Scale down (never up) to fit `edge`, honour EXIF orientation, write PNG atomically.
     static bool render(const std::string &source, const std::string &target, int edge) {
-        auto &pb = pixbuf(); if (!pb.ready()) return false;
+        const auto &pb = PixbufApi::get(); if (!pb.canRenderFile()) return false;
         int w = 0, h = 0; if (!pb.info(source.c_str(), &w, &h) || w <= 0 || h <= 0) return false;
         const bool shrink = std::max(w, h) > edge;
         GError *error = nullptr;
-        void *loaded = pb.load(source.c_str(), shrink ? edge : -1, shrink ? edge : -1, true, &error);
+        auto *loaded = pb.load(source.c_str(), shrink ? edge : -1, shrink ? edge : -1, true, &error);
         g_clear_error(&error);
         if (!loaded) return false;
-        void *picture = pb.orient ? pb.orient(loaded) : loaded;
+        auto *picture = pb.orient ? pb.orient(loaded) : loaded;
         if (picture != loaded) g_object_unref(loaded);
         if (!picture) return false;
         std::string temporary = target + ".tmpXXXXXX";
@@ -85,7 +65,7 @@ struct Wallpapers {
         const std::string full = cache + "/" + stem + ".png", thumb = cache + "/" + stem + "-thumb.png";
         if (!exists(full) && !render(path, full, FULL)) return "";
         if (!exists(thumb) && !render(full, thumb, THUMB)) return "";
-        int w = 0, h = 0, tw = 0, th = 0; auto &pb = pixbuf();
+        int w = 0, h = 0, tw = 0, th = 0; const auto &pb = PixbufApi::get();
         if (!pb.info(full.c_str(), &w, &h) || !pb.info(thumb.c_str(), &tw, &th)) return "";
         std::string name = file.substr(0, file.rfind('.') == std::string::npos ? file.size() : file.rfind('.'));
         std::replace(name.begin(), name.end(), '_', ' '); std::replace(name.begin(), name.end(), '-', ' ');

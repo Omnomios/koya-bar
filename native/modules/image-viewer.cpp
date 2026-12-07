@@ -1,5 +1,5 @@
 #include "module.hpp"
-#include <gdk-pixbuf/gdk-pixbuf.h>
+#include "pixbuf.hpp"
 #include <glib/gstdio.h>
 #include <algorithm>
 #include <array>
@@ -20,7 +20,7 @@ struct Unref {
 };
 template<typename T> using Object = std::unique_ptr<T, Unref>;
 using Text = std::unique_ptr<gchar, decltype(&g_free)>;
-using Pixbuf = Object<GdkPixbuf>;
+using Pixbuf = Object<PixbufApi::Image>;
 
 struct File {
     std::string uri, name;
@@ -90,15 +90,16 @@ std::string fileVersion(const struct stat &info) {
 }
 
 struct ImageLimits {
+    const PixbufApi &decoder;
     uint32_t maxPixels;
     bool oversized = false;
 
-    static void sizePrepared(GdkPixbufLoader *loader, int width, int height, gpointer data) {
+    static void sizePrepared(PixbufApi::Loader *loader, int width, int height, gpointer data) {
         auto &limits = *static_cast<ImageLimits *>(data);
         limits.oversized = width <= 0 || height <= 0 || width > 8192 || height > 8192
             || (limits.maxPixels && static_cast<uint64_t>(width) * height > limits.maxPixels);
         // Avoid allocating a large output pixbuf for an image we will discard.
-        if (limits.oversized) gdk_pixbuf_loader_set_size(loader, 1, 1);
+        if (limits.oversized) limits.decoder.setSize(loader, 1, 1);
     }
 };
 
@@ -127,8 +128,13 @@ ReadResult readImage(const std::string &source, uint32_t maxPixels) {
         result.error = "Could not open this image. Choose a JPEG, PNG or WebP file.";
         return result;
     }
-    ImageLimits limits{maxPixels};
-    Object<GdkPixbufLoader> loader(gdk_pixbuf_loader_new_with_mime_type(type.get(), nullptr));
+    const auto &decoder = PixbufApi::get();
+    if (!decoder.canDecodeStream()) {
+        result.error = "The system image decoder is unavailable";
+        return result;
+    }
+    ImageLimits limits{decoder, maxPixels};
+    Object<PixbufApi::Loader> loader(decoder.newLoader(type.get(), nullptr));
     if (!loader) {
         result.error = "The decoder for this image format is unavailable";
         return result;
@@ -138,24 +144,22 @@ ReadResult readImage(const std::string &source, uint32_t maxPixels) {
     g_signal_connect(loader.get(), "size-prepared", G_CALLBACK(ImageLimits::sizePrepared), &limits);
     bool readable = true;
     while (count && !limits.oversized) {
-        readable = gdk_pixbuf_loader_write(loader.get(), bytes.data(), count, nullptr);
+        readable = decoder.write(loader.get(), bytes.data(), count, nullptr);
         if (!readable) break;
         count = fread(bytes.data(), 1, bytes.size(), input.get());
     }
-    const bool complete = gdk_pixbuf_loader_close(loader.get(), nullptr);
+    const bool complete = decoder.close(loader.get(), nullptr);
     if (limits.oversized) {
         result.error = maxPixels ? "The image is too large to preload" : "The image exceeds the 8192 × 8192 pixel limit";
         return result;
     }
-    if (readable && complete && !ferror(input.get())) {
-        auto *decoded = gdk_pixbuf_loader_get_pixbuf(loader.get());
-        const char *orientation = decoded ? gdk_pixbuf_get_option(decoded, "orientation") : nullptr;
-        Pixbuf oriented(decoded && orientation && strcmp(orientation, "1") ? gdk_pixbuf_apply_embedded_orientation(decoded)
-            : decoded ? GDK_PIXBUF(g_object_ref(decoded)) : nullptr);
-        if (oriented) {
-            if (gdk_pixbuf_get_has_alpha(oriented.get())) result.image = std::move(oriented);
-            else result.image.reset(gdk_pixbuf_add_alpha(oriented.get(), false, 0, 0, 0));
-        }
+    auto *decoded = readable && complete && !ferror(input.get()) ? decoder.loadedImage(loader.get()) : nullptr;
+    if (decoded) {
+        const char *orientation = decoder.option(decoded, "orientation");
+        Pixbuf oriented(orientation && strcmp(orientation, "1") ? decoder.orient(decoded)
+            : static_cast<PixbufApi::Image *>(g_object_ref(decoded)));
+        if (oriented && decoder.hasAlpha(oriented.get())) result.image = std::move(oriented);
+        else if (oriented) result.image.reset(decoder.addAlpha(oriented.get(), false, 0, 0, 0));
     }
     if (result.image) result.version = fileVersion(info);
     else result.error = "Could not decode this image";
@@ -173,9 +177,10 @@ struct Upload {
     static void run(void *data) {
         auto &job = *static_cast<Upload *>(data);
         auto *image = job.image.get();
+        const auto &decoder = PixbufApi::get();
         job.uploaded = job.renderer->updateTextureRgba(job.renderer->context, job.window, job.texture.c_str(),
-            gdk_pixbuf_read_pixels(image), gdk_pixbuf_get_rowstride(image), gdk_pixbuf_get_width(image),
-            gdk_pixbuf_get_height(image), true, HELIX_RENDER_TEXTURE_COLOR_SRGB_PREMUL);
+            decoder.pixels(image), decoder.stride(image), decoder.width(image), decoder.height(image),
+            true, HELIX_RENDER_TEXTURE_COLOR_SRGB_PREMUL);
     }
     static void complete(void *data) {
         std::unique_ptr<Upload> job(static_cast<Upload *>(data));
@@ -252,8 +257,9 @@ struct ViewerModule: NativeModule {
             finish(job, files);
             return true;
         }
-        job.width = gdk_pixbuf_get_width(result.image.get());
-        job.height = gdk_pixbuf_get_height(result.image.get());
+        const auto &decoder = PixbufApi::get();
+        job.width = decoder.width(result.image.get());
+        job.height = decoder.height(result.image.get());
         job.version = std::move(result.version);
         job.texture = "/ram/koya-viewer-" + std::to_string(++serial);
         auto *upload = new Upload{renderer, job.window, job.texture, std::move(result.image), {}};

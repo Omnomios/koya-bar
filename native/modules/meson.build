@@ -5,7 +5,8 @@ shared_library('hx-desktop', 'desktop.cpp', name_prefix: 'lib',
 
 shared_library('hx-image-viewer', 'image-viewer.cpp', name_prefix: 'lib',
   override_options: ['b_lundef=false'], include_directories: include_directories('../sdk'),
-  dependencies: [gio, dependency('gdk-pixbuf-2.0'), dependency('threads')], cpp_args: ['-fvisibility=hidden'])
+  dependencies: [gio, dependency('threads'), meson.get_compiler('cpp').find_library('dl')],
+  cpp_args: ['-fvisibility=hidden'])
 
 shared_library('hx-login', 'login.cpp', name_prefix: 'lib',
   override_options: ['b_lundef=false'], include_directories: include_directories('../sdk'),
